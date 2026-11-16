@@ -1,0 +1,28 @@
+# ========================================================
+# Render Blueprint Configuration (render.yaml)
+# https://render.com/docs/blueprint-spec
+# ========================================================
+
+services:
+  # All-in-One Service (Backend API + React SPA served together)
+  - type: web
+    name: skillledger-platform
+    env: docker
+    dockerfilePath: Dockerfile
+    plan: free
+    region: oregon
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite:////app/uploads/skillproof.db
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: 1440
+    disk:
+      name: uploads-data
+      mountPath: /app/uploads
+      sizeGB: 1
+

@@ -1,0 +1,21 @@
+# Git & system
+.git
+.gitignore
+.DS_Store
+*.log
+
+# Python
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.pyd
+backend/venv
+backend/.venv
+backend/.pytest_cache
+backend/tests
+backend/*.db-journal
+
+# Node
+frontend/node_modules
+frontend/dist
+
