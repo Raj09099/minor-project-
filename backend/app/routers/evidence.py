@@ -9,6 +9,14 @@ from ..database import get_db, UPLOADS_DIR
 from ..models import User, WorkerProfile, Skill, Evidence, VerificationReview
 from ..schemas import EvidenceOut, VerificationReviewOut
 from ..dependencies import get_current_user, require_worker
+from ..services.supabase_client import (
+    build_supabase_storage_ref,
+    get_supabase_config,
+    get_supabase_storage_client,
+    is_supabase_storage_configured,
+    parse_supabase_storage_ref,
+    resolve_storage_url,
+)
 
 router = APIRouter(prefix="/api/evidence", tags=["Evidence"])
 
@@ -42,6 +50,11 @@ def format_evidence_out(evidence: Evidence) -> EvidenceOut:
         skill_name=evidence.skill.skill_name if evidence.skill else "",
         skill_category=evidence.skill.category if evidence.skill else "",
         file_path=evidence.file_path,
+        signed_url=(
+            resolve_storage_url(evidence.file_path)
+            if parse_supabase_storage_ref(evidence.file_path)
+            else None
+        ),
         file_name=evidence.file_name,
         file_type=evidence.file_type,
         file_size=evidence.file_size,
@@ -96,12 +109,20 @@ async def upload_evidence(
     # Secure unique filename
     safe_name = sanitize_filename(original_name)
     unique_filename = f"{uuid.uuid4().hex}_{safe_name}"
-    target_path = UPLOADS_DIR / unique_filename
+    content_type = file.content_type or "application/octet-stream"
 
-    with open(target_path, "wb") as f:
-        f.write(contents)
-
-    rel_file_path = f"/uploads/{unique_filename}"
+    if is_supabase_storage_configured():
+        cfg = get_supabase_config()
+        object_path = f"evidence/{unique_filename}"
+        get_supabase_storage_client().upload_bytes(
+            cfg.evidence_bucket, object_path, contents, content_type=content_type
+        )
+        rel_file_path = build_supabase_storage_ref(cfg.evidence_bucket, object_path)
+    else:
+        target_path = UPLOADS_DIR / unique_filename
+        with open(target_path, "wb") as f:
+            f.write(contents)
+        rel_file_path = f"/uploads/{unique_filename}"
 
     evidence = Evidence(
         worker_id=profile.id,
@@ -148,10 +169,17 @@ def get_evidence_detail(
     if not evidence:
         raise HTTPException(status_code=404, detail="Evidence submission not found.")
 
-    # Authorization: Owner worker, verifier, or employer
+    # Authorization: Owner worker, active verifier, or employer/customer (respecting profile_visibility)
+    is_verifier = current_user.role == "verifier" and current_user.account_status != "pending_approval"
+    is_employer = current_user.role in ("employer", "customer")
     if current_user.role == "worker":
         profile = db.query(WorkerProfile).filter(WorkerProfile.user_id == current_user.id).first()
         if not profile or evidence.worker_id != profile.id:
+            raise HTTPException(status_code=403, detail="Access denied to this evidence submission.")
+    elif not is_verifier:
+        worker_profile = evidence.worker
+        visibility = (worker_profile.profile_visibility if worker_profile else None) or "public"
+        if visibility == "private" or (visibility == "employers_only" and not is_employer):
             raise HTTPException(status_code=403, detail="Access denied to this evidence submission.")
 
     return format_evidence_out(evidence)
@@ -192,12 +220,21 @@ async def resubmit_evidence(
             )
         safe_name = sanitize_filename(original_name)
         unique_filename = f"{uuid.uuid4().hex}_{safe_name}"
-        target_path = UPLOADS_DIR / unique_filename
-        with open(target_path, "wb") as f:
-            f.write(contents)
-        evidence.file_path = f"/uploads/{unique_filename}"
+        content_type = file.content_type or "application/octet-stream"
+        if is_supabase_storage_configured():
+            cfg = get_supabase_config()
+            object_path = f"evidence/{unique_filename}"
+            get_supabase_storage_client().upload_bytes(
+                cfg.evidence_bucket, object_path, contents, content_type=content_type
+            )
+            evidence.file_path = build_supabase_storage_ref(cfg.evidence_bucket, object_path)
+        else:
+            target_path = UPLOADS_DIR / unique_filename
+            with open(target_path, "wb") as f:
+                f.write(contents)
+            evidence.file_path = f"/uploads/{unique_filename}"
         evidence.file_name = original_name
-        evidence.file_type = file.content_type or "application/octet-stream"
+        evidence.file_type = content_type
         evidence.file_size = len(contents)
 
     # Change status back to pending for re-evaluation
@@ -222,8 +259,15 @@ def delete_evidence(
     if not evidence:
         raise HTTPException(status_code=404, detail="Evidence not found or access denied.")
 
-    # Remove file on disk if exists
-    if evidence.file_path and evidence.file_path.startswith("/uploads/"):
+    # Remove stored file from Supabase Storage or local disk if present
+    parsed_ref = parse_supabase_storage_ref(evidence.file_path)
+    if parsed_ref and is_supabase_storage_configured():
+        bucket, object_path = parsed_ref
+        try:
+            get_supabase_storage_client().delete_object(bucket, object_path)
+        except Exception:
+            pass
+    elif evidence.file_path and evidence.file_path.startswith("/uploads/"):
         fname = evidence.file_path[len("/uploads/"):]
         target_path = UPLOADS_DIR / fname
         if target_path.exists():

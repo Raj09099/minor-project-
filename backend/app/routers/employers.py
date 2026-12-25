@@ -76,9 +76,9 @@ def build_worker_card(
         latitude=profile.latitude,
         longitude=profile.longitude,
         distance_km=dist_km,
-        hourly_rate=profile.hourly_rate or "$50 - $75 / hr",
+        hourly_rate=profile.hourly_rate or "₹500 - ₹750 / hr",
         availability_status=profile.availability_status or "available_now",
-        verification_status=getattr(profile, "verification_status", "verified") or "verified",
+        verification_status=getattr(profile, "verification_status", "unsubmitted") or "unsubmitted",
         profile_photo=profile.profile_photo or "",
         bio_preview=(profile.bio[:130] + "...") if profile.bio and len(profile.bio) > 130 else (profile.bio or ""),
         total_skills=len(profile.skills),
@@ -97,10 +97,13 @@ def get_employer_stats(
     current_user: User = Depends(require_employer),
     db: Session = Depends(get_db)
 ):
-    total_workers = db.query(WorkerProfile).count()
+    visible_profiles = db.query(WorkerProfile).filter(
+        WorkerProfile.profile_visibility.in_(["public", "employers_only"])
+    )
+    total_workers = visible_profiles.count()
     saved_count = db.query(SavedProfile).filter(SavedProfile.employer_id == current_user.id).count()
 
-    all_profiles = db.query(WorkerProfile).all()
+    all_profiles = visible_profiles.all()
     verified_workers_count = 0
     for p in all_profiles:
         for s in p.skills:
@@ -142,8 +145,13 @@ def search_workers(
 ):
     query = db.query(WorkerProfile).join(User, WorkerProfile.user_id == User.id)
 
-    # Respect visibility: do not show private profiles
-    query = query.filter(WorkerProfile.profile_visibility.in_(["public", "employers_only"]))
+    # Respect visibility based on caller role
+    if current_user and current_user.role == "verifier" and current_user.account_status != "pending_approval":
+        pass
+    elif current_user and current_user.role in ["employer", "customer"]:
+        query = query.filter(WorkerProfile.profile_visibility.in_(["public", "employers_only"]))
+    else:
+        query = query.filter(WorkerProfile.profile_visibility == "public")
 
     if location and isinstance(location, str) and location.strip():
         query = query.filter(WorkerProfile.location.ilike(f"%{location.strip()}%"))

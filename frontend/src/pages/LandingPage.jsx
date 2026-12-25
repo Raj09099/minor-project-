@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ShieldCheck, Search, Users, ArrowRight,
   CheckCircle2, Sparkles, Navigation, MapPin,
-  Clock, Phone, Briefcase, Award, Check
+  Clock, Phone, Briefcase, Award, Check, Star
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -28,7 +28,6 @@ const FEATURED_TRADES = [
 ];
 
 export default function LandingPage() {
-  const { quickDemoLogin } = useAuth();
   const navigate = useNavigate();
 
   const [selectedTrade, setSelectedTrade] = useState('plumber');
@@ -61,17 +60,6 @@ export default function LandingPage() {
       },
       { timeout: 4000 }
     );
-  };
-
-  const handleDemo = async (role) => {
-    try {
-      const loggedUser = await quickDemoLogin(role);
-      if (loggedUser.role === 'worker') navigate('/worker/dashboard');
-      else if (loggedUser.role === 'verifier') navigate('/verifier/dashboard');
-      else if (loggedUser.role === 'employer' || loggedUser.role === 'customer') navigate('/employer/dashboard');
-    } catch (err) {
-      alert(`Login error: ${err.message}`);
-    }
   };
 
   return (
@@ -217,34 +205,32 @@ export default function LandingPage() {
             </form>
           </div>
 
-          {/* Pre-Seeded Evaluation Bar (Clean & Compact) */}
+          {/* Platform Trust Highlights Bar */}
           <div style={{
             background: 'var(--bg-card)',
             border: '1px solid var(--border-color)',
             borderRadius: '12px',
-            padding: '0.85rem 1.25rem',
+            padding: '0.85rem 1.5rem',
             maxWidth: '780px',
             margin: '0 auto',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            justifyContent: 'space-around',
             flexWrap: 'wrap',
-            gap: '0.75rem',
-            textAlign: 'left'
+            gap: '1rem',
+            textAlign: 'center'
           }}>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              <strong style={{ color: 'var(--text-main)' }}>Demo Portals:</strong> Click to instantly log in
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)' }}>
+              <ShieldCheck size={18} color="var(--verified-green)" />
+              <span>100% Verified Trade Credentials</span>
             </div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <button type="button" onClick={() => handleDemo('worker')} className="btn btn-outline btn-sm" style={{ fontSize: '0.78rem', padding: '0.3rem 0.65rem' }}>
-                ⚡ Worker Portal
-              </button>
-              <button type="button" onClick={() => handleDemo('verifier')} className="btn btn-outline btn-sm" style={{ fontSize: '0.78rem', padding: '0.3rem 0.65rem' }}>
-                🛡️ Verifier Portal
-              </button>
-              <button type="button" onClick={() => handleDemo('employer')} className="btn btn-outline btn-sm" style={{ fontSize: '0.78rem', padding: '0.3rem 0.65rem' }}>
-                💼 Customer Portal
-              </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)' }}>
+              <CheckCircle2 size={18} color="var(--primary)" />
+              <span>Inspection Photo Sign-Offs</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)' }}>
+              <Star size={18} color="#eab308" />
+              <span>Direct Customer Bookings</span>
             </div>
           </div>
         </div>

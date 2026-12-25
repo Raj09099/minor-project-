@@ -1,20 +1,29 @@
 import os
 import uuid
 from typing import List, Optional
-from datetime import datetime
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Body
 from sqlalchemy.orm import Session
 
 from ..database import get_db, UPLOADS_DIR
-from ..models import User, WorkerProfile, JobOrder, JobPhoto
+from ..models import User, WorkerProfile, JobOrder, JobPhoto, utc_now
 from ..schemas import JobOrderCreate, JobOrderOut, JobPhotoOut, JobPhotoUpload, JobCompleteRequest
 from ..dependencies import get_current_user, require_worker, require_customer
+from ..services.supabase_client import (
+    build_supabase_storage_ref,
+    get_supabase_config,
+    get_supabase_storage_client,
+    is_supabase_storage_configured,
+    resolve_storage_url,
+)
 
 router = APIRouter(prefix="/api/jobs", tags=["Jobs & Work Orders"])
 
 JOBS_UPLOAD_DIR = UPLOADS_DIR / "jobs"
 JOBS_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+ALLOWED_PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_PHOTO_SIZE = 10 * 1024 * 1024  # 10 MB
 
 
 def format_job_order_out(job: JobOrder) -> JobOrderOut:
@@ -22,7 +31,7 @@ def format_job_order_out(job: JobOrder) -> JobOrderOut:
         JobPhotoOut(
             id=p.id,
             job_id=p.job_id,
-            photo_url=p.photo_url,
+            photo_url=resolve_storage_url(p.photo_url),
             caption=p.caption or "",
             uploaded_at=p.uploaded_at
         )
@@ -201,16 +210,51 @@ async def upload_work_photo_file(
     if not job:
         raise HTTPException(status_code=404, detail="Work order not found or not assigned to you.")
 
-    # Save uploaded file
-    file_ext = Path(file.filename).suffix or ".jpg"
-    unique_name = f"job_{job_id}_{uuid.uuid4().hex[:8]}{file_ext}"
-    dest_path = JOBS_UPLOAD_DIR / unique_name
+    # Validate image file extension
+    original_name = file.filename or ""
+    file_ext = Path(original_name).suffix.lower()
+    if file_ext not in ALLOWED_PHOTO_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"File extension '{file_ext or '(none)'}' not allowed. Allowed types: {', '.join(sorted(ALLOWED_PHOTO_EXTENSIONS))}",
+        )
 
+    # Read and validate file size
     contents = await file.read()
-    with open(dest_path, "wb") as f:
-        f.write(contents)
+    if len(contents) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty.",
+        )
+    if len(contents) > MAX_PHOTO_SIZE:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File size exceeds maximum allowed limit of 10MB.",
+        )
 
-    photo_url = f"/uploads/jobs/{unique_name}"
+    # Safe unique filename using only validated extension
+    unique_name = f"job_{job_id}_{uuid.uuid4().hex}{file_ext}"
+    if is_supabase_storage_configured():
+        cfg = get_supabase_config()
+        object_path = f"jobs/{unique_name}"
+        content_type = file.content_type or "image/jpeg"
+        get_supabase_storage_client().upload_bytes(
+            cfg.jobs_bucket, object_path, contents, content_type=content_type
+        )
+        photo_url = build_supabase_storage_ref(cfg.jobs_bucket, object_path)
+    else:
+        JOBS_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        dest_path = (JOBS_UPLOAD_DIR / unique_name).resolve()
+        if dest_path.parent != JOBS_UPLOAD_DIR.resolve():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid upload destination path.",
+            )
+
+        with open(dest_path, "wb") as f:
+            f.write(contents)
+
+        photo_url = f"/uploads/jobs/{unique_name}"
     photo = JobPhoto(
         job_id=job.id,
         photo_url=photo_url,
@@ -248,7 +292,7 @@ def mark_job_as_complete(
         )
 
     job.status = "completed"
-    job.completed_at = datetime.utcnow()
+    job.completed_at = utc_now()
     if payload.completion_notes:
         job.completion_notes = payload.completion_notes.strip()
 

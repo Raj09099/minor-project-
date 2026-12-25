@@ -8,6 +8,7 @@ from app.main import app
 from app.database import Base, get_db
 from app.auth import hash_password
 from app.models import User, WorkerProfile, Skill, Evidence, VerificationReview, SavedProfile
+from app.routers import evidence as evidence_router
 
 from sqlalchemy.pool import StaticPool
 
@@ -31,13 +32,16 @@ def db_session():
         Base.metadata.drop_all(bind=test_engine)
 
 @pytest.fixture(scope="function")
-def client(db_session):
+def client(db_session, tmp_path, monkeypatch):
     def override_get_db():
         try:
             yield db_session
         finally:
             pass
 
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_SECRET_KEY", raising=False)
+    monkeypatch.setattr(evidence_router, "UPLOADS_DIR", tmp_path)
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
         yield test_client
@@ -66,8 +70,8 @@ def test_user_registration_worker(client):
     assert data["user"]["account_status"] == "active"
 
 
-def test_user_registration_verifier_pending(client):
-    # Verifier role cannot gain immediate active access via public registration
+def test_user_registration_verifier_pending_approval(client):
+    # Public verifier registration must require admin approval before login
     res = client.post("/api/auth/register", json={
         "full_name": "Applicant Verifier",
         "email": "verifier.test@example.com",
@@ -79,6 +83,13 @@ def test_user_registration_verifier_pending(client):
     data = res.json()
     assert data["user"]["role"] == "verifier"
     assert data["user"]["account_status"] == "pending_approval"
+
+    login_res = client.post("/api/auth/login", json={
+        "email": "verifier.test@example.com",
+        "password": "Password123!"
+    })
+    assert login_res.status_code == 403
+    assert "awaiting administrator approval" in login_res.json()["detail"]
 
 
 def test_login_incorrect_credentials(client):
@@ -99,14 +110,17 @@ def test_login_incorrect_credentials(client):
     assert "Invalid email or password" in res.json()["detail"]
 
 
-def test_login_pending_verifier_blocked(client):
-    client.post("/api/auth/register", json={
-        "full_name": "Pending Verifier",
-        "email": "pending.v@example.com",
-        "password": "Password123!",
-        "confirm_password": "Password123!",
-        "role": "verifier"
-    })
+def test_login_pending_verifier_blocked(client, db_session):
+    pending_verifier = User(
+        full_name="Pending Verifier",
+        email="pending.v@example.com",
+        password_hash=hash_password("Password123!"),
+        role="verifier",
+        account_status="pending_approval",
+    )
+    db_session.add(pending_verifier)
+    db_session.commit()
+
     res = client.post("/api/auth/login", json={
         "email": "pending.v@example.com",
         "password": "Password123!"
@@ -418,4 +432,123 @@ def test_nearest_trade_worker_search(client, db_session):
     assert geo_res.status_code == 200
     geo_data = geo_res.json()
     assert len(geo_data) >= 1
+
+
+# 8. Job Photo Upload Hardening & Visibility Enforcement
+def test_job_photo_upload_validation(client, db_session, tmp_path, monkeypatch):
+    from app.routers import jobs as jobs_router
+
+    monkeypatch.setattr(jobs_router, "JOBS_UPLOAD_DIR", tmp_path / "jobs")
+
+    client.post("/api/auth/register", json={
+        "full_name": "Photo Customer",
+        "email": "photo.cust@example.com",
+        "password": "Password123!",
+        "confirm_password": "Password123!",
+        "role": "customer"
+    })
+    client.post("/api/auth/register", json={
+        "full_name": "Photo Worker",
+        "email": "photo.worker@example.com",
+        "password": "Password123!",
+        "confirm_password": "Password123!",
+        "role": "worker"
+    })
+    c_headers = {"Authorization": f"Bearer {get_auth_token(client, 'photo.cust@example.com', 'Password123!')}"}
+    w_headers = {"Authorization": f"Bearer {get_auth_token(client, 'photo.worker@example.com', 'Password123!')}"}
+
+    worker_id = client.get("/api/workers/me", headers=w_headers).json()["id"]
+    job_id = client.post("/api/jobs", headers=c_headers, json={
+        "worker_id": worker_id,
+        "title": "Fix Outlet",
+        "description": "Replace damaged wall socket."
+    }).json()["id"]
+
+    # Reject disallowed extensions
+    bad_ext = client.post(
+        f"/api/jobs/{job_id}/upload-photo",
+        headers=w_headers,
+        files={"file": ("xss.svg", io.BytesIO(b"<svg></svg>"), "image/svg+xml")},
+    )
+    assert bad_ext.status_code == 400
+    assert "not allowed" in bad_ext.json()["detail"]
+
+    # Reject empty file
+    empty_file = client.post(
+        f"/api/jobs/{job_id}/upload-photo",
+        headers=w_headers,
+        files={"file": ("empty.png", io.BytesIO(b""), "image/png")},
+    )
+    assert empty_file.status_code == 400
+    assert "empty" in empty_file.json()["detail"].lower()
+
+    # Reject oversized file (> 10 MB)
+    oversized_file = client.post(
+        f"/api/jobs/{job_id}/upload-photo",
+        headers=w_headers,
+        files={"file": ("huge.png", io.BytesIO(b"x" * (10 * 1024 * 1024 + 1)), "image/png")},
+    )
+    assert oversized_file.status_code == 400
+    assert "10mb" in oversized_file.json()["detail"].lower()
+
+    # Accept valid image file
+    ok_res = client.post(
+        f"/api/jobs/{job_id}/upload-photo",
+        headers=w_headers,
+        files={"file": ("../../good.PNG", io.BytesIO(b"\x89PNG\r\n\x1a\nfake"), "image/png")},
+        data={"caption": "Fixed socket"},
+    )
+    assert ok_res.status_code == 200
+    assert ok_res.json()["status"] == "photos_submitted"
+    assert ok_res.json()["photos"][0]["photo_url"].startswith(f"/uploads/jobs/job_{job_id}_")
+    assert ok_res.json()["photos"][0]["photo_url"].endswith(".png")
+
+
+def test_profile_visibility_enforcement(client, db_session):
+    client.post("/api/auth/register", json={
+        "full_name": "Vis Employer",
+        "email": "vis.emp@example.com",
+        "password": "Password123!",
+        "confirm_password": "Password123!",
+        "role": "employer"
+    })
+    e_headers = {"Authorization": f"Bearer {get_auth_token(client, 'vis.emp@example.com', 'Password123!')}"}
+
+    client.post("/api/auth/register", json={
+        "full_name": "Private Worker",
+        "email": "vis.priv@example.com",
+        "password": "Password123!",
+        "confirm_password": "Password123!",
+        "role": "worker"
+    })
+    p_headers = {"Authorization": f"Bearer {get_auth_token(client, 'vis.priv@example.com', 'Password123!')}"}
+    client.put("/api/workers/me", json={"profile_visibility": "private", "headline": "Hidden Plumber"}, headers=p_headers)
+    priv_id = client.get("/api/workers/me", headers=p_headers).json()["id"]
+    priv_skill_id = client.post("/api/skills", json={"skill_name": "Hidden Skill", "category": "Plumbing"}, headers=p_headers).json()["id"]
+    priv_ev_id = client.post(
+        "/api/evidence",
+        data={"skill_id": priv_skill_id, "description": "private cert"},
+        files={"file": ("priv.pdf", io.BytesIO(b"%PDF-1.4 test"), "application/pdf")},
+        headers=p_headers,
+    ).json()["id"]
+
+    # Private profile blocked for unauth and employer across profile, skills, and evidence
+    assert client.get(f"/api/workers/{priv_id}").status_code == 403
+    assert client.get(f"/api/workers/{priv_id}", headers=e_headers).status_code == 403
+    assert client.get(f"/api/workers/{priv_id}", headers=p_headers).status_code == 200
+    assert client.get(f"/api/skills?worker_id={priv_id}", headers=e_headers).status_code == 403
+    assert client.get(f"/api/evidence/{priv_ev_id}", headers=e_headers).status_code == 403
+    assert all(w["id"] != priv_id for w in client.get("/api/employers/workers", headers=e_headers).json())
+
+    # Employers-only profile blocked for unauth, visible to employer, default verification_status is unsubmitted
+    client.put("/api/workers/me", json={"profile_visibility": "employers_only"}, headers=p_headers)
+    assert client.get(f"/api/workers/{priv_id}").status_code == 403
+    assert all(w["id"] != priv_id for w in client.get("/api/employers/workers").json())
+    emp_view = client.get(f"/api/workers/{priv_id}", headers=e_headers)
+    assert emp_view.status_code == 200
+    assert emp_view.json()["verification_status"] == "unsubmitted"
+    emp_cards = client.get("/api/employers/workers", headers=e_headers).json()
+    matched_card = next(w for w in emp_cards if w["id"] == priv_id)
+    assert matched_card["verification_status"] == "unsubmitted"
+
 

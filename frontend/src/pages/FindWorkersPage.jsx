@@ -116,9 +116,9 @@ export default function FindWorkersPage() {
     setSortBy('nearest');
     setVerifiedOnly(false);
     setSearchParams({});
-    setTimeout(() => {
-      api.searchWorkers({}).then(setWorkers);
-    }, 0);
+    api.searchWorkers({}).then(setWorkers).catch((err) => {
+      setError(err.message || 'Failed to load workers.');
+    });
   };
 
   const handleTradeSelect = (tradeId) => {

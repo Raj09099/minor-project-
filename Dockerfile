@@ -44,8 +44,8 @@ COPY backend/app/ ./app/
 # Copy built frontend assets into container
 COPY --from=frontend-builder /build/dist ./dist
 
-# Create storage directory for SQLite database and uploaded evidence
-RUN mkdir -p /app/uploads/jobs && chmod -R 777 /app/uploads
+# Create storage directory for local SQLite fallback and uploaded evidence
+RUN mkdir -p /app/uploads/jobs && chmod -R 755 /app/uploads
 
 # Expose container port (default 8000 or dynamic $PORT)
 EXPOSE 8000

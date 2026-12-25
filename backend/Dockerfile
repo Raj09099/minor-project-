@@ -25,8 +25,8 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Copy application source code
 COPY app/ ./app/
 
-# Create uploads directory and ensure permissions
-RUN mkdir -p /app/uploads/jobs && chmod -R 777 /app/uploads
+# Create uploads directory and ensure safe permissions
+RUN mkdir -p /app/uploads/jobs && chmod -R 755 /app/uploads
 
 # Expose FastAPI port
 EXPOSE 8000

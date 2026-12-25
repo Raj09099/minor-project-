@@ -119,7 +119,7 @@ export default function WorkerSkills() {
 
       {/* Verification Rule Notice */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '0.85rem 1rem', marginBottom: '1.5rem', fontSize: '0.85rem', color: '#1e40af' }}>
-        <Info size={18} flexShrink={0} />
+        <Info size={18} style={{ flexShrink: 0 }} />
         <div>
           <strong>Verification Standard:</strong> Simply listing a skill does not mark it as verified. A skill receives the <strong>Verified</strong> badge only after you upload concrete work evidence that is authenticated by an authorized verifier.
         </div>

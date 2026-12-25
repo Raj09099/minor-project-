@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ShieldCheck, Clock, CheckCircle2, Camera,
   Phone, Calendar, User, Sparkles, ExternalLink,
-  DollarSign, Briefcase, Award
+  IndianRupee, Briefcase, Award
 } from 'lucide-react';
 import { api, getFileUrl } from '../services/api';
 import SubmitWorkPhotosModal from '../components/SubmitWorkPhotosModal';
@@ -135,10 +135,12 @@ export default function WorkerDashboard() {
             <User size={14} />
             <span>{showEditProfile ? 'Close Edit' : 'Edit Quick Profile'}</span>
           </button>
-          <Link to={`/profile/${profile?.id}`} className="btn btn-outline btn-sm" target="_blank">
-            <span>Public Profile</span>
-            <ExternalLink size={13} />
-          </Link>
+          {profile?.id && (
+            <Link to={`/profile/${profile.id}`} className="btn btn-outline btn-sm" target="_blank">
+              <span>Public Profile</span>
+              <ExternalLink size={13} />
+            </Link>
+          )}
         </div>
       </div>
 
@@ -161,7 +163,7 @@ export default function WorkerDashboard() {
 
         <div className="stat-card">
           <div className="stat-icon" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
-            <DollarSign size={20} />
+            <IndianRupee size={20} />
           </div>
           <div className="stat-info">
             <div className="stat-value" style={{ fontSize: '1.15rem' }}>
@@ -454,8 +456,9 @@ export default function WorkerDashboard() {
       {selectedJobForPhotos && (
         <SubmitWorkPhotosModal
           job={selectedJobForPhotos}
+          isOpen={Boolean(selectedJobForPhotos)}
           onClose={() => setSelectedJobForPhotos(null)}
-          onSuccess={handlePhotosSubmitted}
+          onSubmitted={handlePhotosSubmitted}
         />
       )}
     </div>

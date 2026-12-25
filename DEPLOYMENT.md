@@ -1,7 +1,7 @@
 # 🚀 SKILLLEDGER Platform - Complete Deployment Guide
 
 This project is a full-stack verified workforce platform featuring:
-- **Backend:** FastAPI (Python 3.11), SQLAlchemy, JWT Authentication, Uvicorn/Gunicorn.
+- **Backend:** FastAPI (Python 3.11+ / 3.12), SQLAlchemy, JWT Authentication, Uvicorn/Gunicorn.
 - **Frontend:** React 18, Vite, Lucide Icons, Vanilla CSS Design System.
 - **Data & Storage:** SQLite / PostgreSQL, persistent `/uploads` volume for certificates, licenses, and inspection photos.
 
@@ -14,7 +14,7 @@ This project is a full-stack verified workforce platform featuring:
 | `docker-compose.yml` | Multi-container stack (FastAPI backend + Nginx React frontend + persistent storage) |
 | `Dockerfile` (Root) | All-in-One single container (React build + FastAPI API + Static files on a single port) |
 | `backend/Dockerfile` | Dedicated backend container image |
-| `frontend/Dockerfile` | Dedicated frontend container image with Nginx 1.25 Alpine |
+| `frontend/Dockerfile` | Dedicated frontend container image with Nginx Alpine |
 | `frontend/nginx.conf` | Production Nginx reverse proxy configuration (`/api`, `/uploads`, SPA fallback) |
 | `frontend/vercel.json` | Configuration for deploying frontend to Vercel |
 | `render.yaml` | 1-Click Blueprint for Render.com web services |
@@ -73,6 +73,9 @@ Render can deploy the application as an **All-in-One Docker container** that ser
 5. Click **Apply Blueprint**.
 6. Render will build the React frontend, launch FastAPI, and assign a free HTTPS URL (`https://skillledger-platform.onrender.com`).
 
+> [!WARNING]
+> Render's `free` plan does not support persistent disks (`disk:` in `render.yaml`). Upgrade to a paid instance or configure an external PostgreSQL database and object storage for persistent production data.
+
 *(Alternatively, create a **New Web Service** → select **Docker** → set Dockerfile path to `Dockerfile`)*
 
 ---
@@ -97,7 +100,7 @@ If you prefer hosting the React frontend on Vercel and the backend on Render/Rai
 
 ### 1. Deploy Backend (Render / Railway / Fly.io):
 - Deploy `backend/Dockerfile` as a Web Service.
-- Set environment variables (`SECRET_KEY`, `DATABASE_URL`, `ALLOWED_ORIGINS=*`).
+- Set environment variables (`ENVIRONMENT=production`, `SECRET_KEY`, `DATABASE_URL`, `ALLOWED_ORIGINS=https://your-frontend.vercel.app`). Avoid `ALLOWED_ORIGINS=*` when credentials are required.
 - Note your backend URL (e.g. `https://skillledger-api.onrender.com`).
 
 ### 2. Deploy Frontend (Vercel):
@@ -200,7 +203,7 @@ sudo certbot --nginx -d yourdomain.com
 
 ## 🔒 Security Best Practices for Production
 
-1. **Change JWT Secret Key:** Always replace `SECRET_KEY` in production with a strong random 64-character token:
+1. **Change JWT Secret Key:** Always set `SECRET_KEY` (or `JWT_SECRET_KEY`) in production with a strong random 64-character token (non-dev environments refuse to start without it):
    ```bash
    python -c "import secrets; print(secrets.token_hex(32))"
    ```

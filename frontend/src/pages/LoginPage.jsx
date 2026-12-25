@@ -11,7 +11,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login, quickDemoLogin } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -24,28 +24,10 @@ export default function LoginPage() {
       const user = await login(email, password);
       if (user.role === 'worker') navigate('/worker/dashboard');
       else if (user.role === 'verifier') navigate('/verifier/dashboard');
-      else if (user.role === 'employer') navigate('/employer/dashboard');
+      else if (user.role === 'employer' || user.role === 'customer') navigate('/employer/dashboard');
       else navigate('/');
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fillDemo = async (roleEmail) => {
-    setEmail(roleEmail);
-    setPassword('password123');
-    setError('');
-    setLoading(true);
-    try {
-      const u = await login(roleEmail, 'password123');
-      if (u.role === 'worker') navigate('/worker/dashboard');
-      else if (u.role === 'verifier') navigate('/verifier/dashboard');
-      else if (u.role === 'employer') navigate('/employer/dashboard');
-      else navigate('/');
-    } catch (err) {
-      setError(err.message || 'Demo login failed.');
     } finally {
       setLoading(false);
     }
@@ -119,40 +101,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Quick Demo Pre-Fill */}
-          <div style={{ marginTop: '1.75rem', paddingTop: '1.25rem', borderTop: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', marginBottom: '0.5rem', textAlign: 'center' }}>
-              Demo Account Quick-Fill
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
-              <button
-                type="button"
-                onClick={() => fillDemo('worker@skillproof.demo')}
-                className="btn btn-outline btn-sm"
-                style={{ fontSize: '0.75rem' }}
-              >
-                Worker
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('verifier@skillproof.demo')}
-                className="btn btn-outline btn-sm"
-                style={{ fontSize: '0.75rem' }}
-              >
-                Verifier
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('employer@skillproof.demo')}
-                className="btn btn-outline btn-sm"
-                style={{ fontSize: '0.75rem' }}
-              >
-                Employer
-              </button>
-            </div>
-          </div>
-
-          <div style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.85rem', color: '#64748b' }}>
+          <div style={{ textAlign: 'center', marginTop: '1.75rem', fontSize: '0.88rem', color: '#64748b' }}>
             Don't have an account?{' '}
             <Link to="/register" style={{ color: 'var(--primary)', fontWeight: 600 }}>Create an account</Link>
           </div>

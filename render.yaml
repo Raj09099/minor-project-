@@ -2,6 +2,9 @@
 # Render Blueprint Configuration (render.yaml)
 # https://render.com/docs/blueprint-spec
 # ========================================================
+# Note: Render's free plan does not support persistent disks.
+# Use Supabase PostgreSQL (DATABASE_URL) and Supabase Storage
+# (SUPABASE_URL + SUPABASE_SECRET_KEY) for persistent production data.
 
 services:
   # All-in-One Service (Backend API + React SPA served together)
@@ -13,16 +16,23 @@ services:
     region: oregon
     healthCheckPath: /api/health
     envVars:
+      - key: ENVIRONMENT
+        value: production
       - key: DATABASE_URL
-        value: sqlite:////app/uploads/skillproof.db
+        sync: false
       - key: SECRET_KEY
         generateValue: true
       - key: ALGORITHM
         value: HS256
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: 1440
-    disk:
-      name: uploads-data
-      mountPath: /app/uploads
-      sizeGB: 1
-
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_EVIDENCE_BUCKET
+        value: evidence
+      - key: SUPABASE_JOBS_BUCKET
+        value: job-photos

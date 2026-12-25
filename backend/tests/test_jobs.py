@@ -1,22 +1,92 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
 from app.main import app
+from app.database import Base, get_db
+from app.auth import hash_password
+from app.models import User, WorkerProfile
 
-client = TestClient(app)
+SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
+test_engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
 
-def test_full_job_lifecycle_and_verification():
-    # 1. Login as customer (employer@skillproof.demo)
+
+@pytest.fixture(scope="function")
+def jobs_client():
+    Base.metadata.create_all(bind=test_engine)
+    db = TestingSessionLocal()
+
+    employer = User(
+        full_name="Test Customer",
+        email="customer.jobs@example.com",
+        password_hash=hash_password("password123"),
+        role="employer",
+        account_status="active",
+    )
+    worker_user = User(
+        full_name="Marcus Vance",
+        email="worker.jobs@example.com",
+        password_hash=hash_password("password123"),
+        role="worker",
+        account_status="active",
+    )
+    verifier = User(
+        full_name="Dr. Arthur Campbell",
+        email="verifier.jobs@example.com",
+        password_hash=hash_password("password123"),
+        role="verifier",
+        account_status="active",
+    )
+    db.add_all([employer, worker_user, verifier])
+    db.commit()
+    db.refresh(worker_user)
+
+    profile = WorkerProfile(
+        user_id=worker_user.id,
+        headline="Master Electrician",
+        location="Pune, India",
+        verification_status="verified",
+    )
+    db.add(profile)
+    db.commit()
+
+    def override_get_db():
+        try:
+            yield db
+        finally:
+            pass
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            yield client
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+        Base.metadata.drop_all(bind=test_engine)
+
+
+def test_full_job_lifecycle_and_verification(jobs_client):
+    client = jobs_client
+    # 1. Login as customer
     cust_res = client.post("/api/auth/login", json={
-        "email": "employer@skillproof.demo",
+        "email": "customer.jobs@example.com",
         "password": "password123"
     })
     assert cust_res.status_code == 200
     cust_token = cust_res.json()["access_token"]
     cust_headers = {"Authorization": f"Bearer {cust_token}"}
 
-    # 2. Login as worker (worker@skillproof.demo - Marcus Vance)
+    # 2. Login as worker (Marcus Vance)
     worker_res = client.post("/api/auth/login", json={
-        "email": "worker@skillproof.demo",
+        "email": "worker.jobs@example.com",
         "password": "password123"
     })
     assert worker_res.status_code == 200
@@ -92,7 +162,7 @@ def test_full_job_lifecycle_and_verification():
 
     # 11. Verifier checks pending workers and approves
     verif_res = client.post("/api/auth/login", json={
-        "email": "verifier@skillproof.demo",
+        "email": "verifier.jobs@example.com",
         "password": "password123"
     })
     verif_token = verif_res.json()["access_token"]

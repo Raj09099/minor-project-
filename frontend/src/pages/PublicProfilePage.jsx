@@ -9,7 +9,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import StatusBadge from '../components/StatusBadge';
 import GiveWorkModal from '../components/GiveWorkModal';
-import { api } from '../services/api';
+import { api, getFileUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function PublicProfilePage() {
@@ -44,7 +44,9 @@ export default function PublicProfilePage() {
   }, [id, user]);
 
   const handleShare = () => {
-    navigator.clipboard.writeText(window.location.href);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(window.location.href).catch(() => {});
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -156,7 +158,7 @@ export default function PublicProfilePage() {
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1.5rem', flexWrap: 'wrap' }}>
               {profile.profile_photo && !imgError ? (
                 <img
-                  src={profile.profile_photo}
+                  src={getFileUrl(profile.profile_photo)}
                   alt={profile.full_name}
                   onError={() => setImgError(true)}
                   style={{ width: '90px', height: '90px', borderRadius: '50%', objectFit: 'cover', border: '3px solid var(--border-color)', boxShadow: 'var(--shadow-md)' }}
@@ -186,10 +188,17 @@ export default function PublicProfilePage() {
                   <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0f172a' }}>
                     {profile.full_name}
                   </h1>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', background: '#dcfce7', color: '#15803d', padding: '0.2rem 0.55rem', borderRadius: '9999px', fontSize: '0.75rem', fontWeight: 600, border: '1px solid #bbf7d0' }}>
-                    <ShieldCheck size={14} />
-                    <span>SkillProof Verified Member</span>
-                  </span>
+                  {profile.verification_status === 'verified' && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', background: '#dcfce7', color: '#15803d', padding: '0.2rem 0.55rem', borderRadius: '9999px', fontSize: '0.75rem', fontWeight: 600, border: '1px solid #bbf7d0' }}>
+                      <ShieldCheck size={14} />
+                      <span>SkillLedger Verified Professional</span>
+                    </span>
+                  )}
+                  {profile.verification_status === 'pending' && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', background: '#fef3c7', color: '#b45309', padding: '0.2rem 0.55rem', borderRadius: '9999px', fontSize: '0.75rem', fontWeight: 600, border: '1px solid #fde68a' }}>
+                      <span>Verification Pending</span>
+                    </span>
+                  )}
                 </div>
 
                 <p style={{ fontSize: '1.05rem', color: '#1e293b', fontWeight: 500, marginBottom: '0.75rem' }}>
@@ -238,7 +247,7 @@ export default function PublicProfilePage() {
             {/* Education */}
             {profile.education && (
               <div style={{ marginTop: '1rem', display: 'flex', alignItems: 'center', gap: '0.6rem', background: '#f8fafc', padding: '0.75rem 1rem', borderRadius: '6px', fontSize: '0.85rem', color: '#334155' }}>
-                <GraduationCap size={18} color="var(--primary)" flexShrink={0} />
+                <GraduationCap size={18} color="var(--primary)" style={{ flexShrink: 0 }} />
                 <span>{profile.education}</span>
               </div>
             )}
@@ -351,7 +360,7 @@ export default function PublicProfilePage() {
 
           {/* Verification Platform Statement */}
           <div style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '1rem 1.25rem', fontSize: '0.8rem', color: '#475569', lineHeight: 1.5 }}>
-            <strong>SkillProof Platform Notice:</strong> Skill badges reflect independent verification of submitted work evidence by authorized evaluators. SkillProof facilitates transparent credential auditing; hiring decisions and specific job site performance remain subject to employer evaluation.
+            <strong>SKILLLEDGER Platform Notice:</strong> Skill badges reflect independent verification of submitted work evidence by authorized evaluators. SKILLLEDGER facilitates transparent credential auditing; hiring decisions and specific job site performance remain subject to employer evaluation.
           </div>
 
           {showGiveWork && (

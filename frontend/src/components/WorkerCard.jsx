@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import StatusBadge from './StatusBadge';
 import GiveWorkModal from './GiveWorkModal';
+import { getFileUrl } from '../services/api';
 
 export default function WorkerCard({ worker, onToggleSave = null, isSaved = false }) {
   const [showContact, setShowContact] = useState(false);
@@ -37,7 +38,7 @@ export default function WorkerCard({ worker, onToggleSave = null, isSaved = fals
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
             {worker.profile_photo && !imgError ? (
               <img
-                src={worker.profile_photo}
+                src={getFileUrl(worker.profile_photo)}
                 alt={worker.full_name}
                 onError={() => setImgError(true)}
                 style={{ width: '52px', height: '52px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--border-color)', boxShadow: '0 2px 6px rgba(0,0,0,0.06)' }}

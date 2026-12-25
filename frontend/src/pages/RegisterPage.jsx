@@ -1,17 +1,21 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ShieldCheck, User, Mail, Lock, AlertCircle, CheckCircle } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { useAuth } from '../context/AuthContext';
 
 export default function RegisterPage() {
+  const [searchParams] = useSearchParams();
+  const roleParam = (searchParams.get('role') || '').toLowerCase();
+  const initialRole = ['worker', 'verifier', 'employer', 'customer'].includes(roleParam) ? roleParam : 'worker';
+
   const [formData, setFormData] = useState({
     full_name: '',
     email: '',
     password: '',
     confirm_password: '',
-    role: 'worker',
+    role: initialRole,
   });
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -144,8 +148,8 @@ export default function RegisterPage() {
 
 
               {formData.role === 'verifier' && (
-                <div style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: '#b45309', background: '#fef3c7', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #fde68a' }}>
-                  <strong>Note:</strong> Public verifier sign-ups require administrative verification before review privileges are activated. To test immediately, use the pre-approved verifier demo account.
+                <div style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: '#92400e', background: '#fef3c7', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #fde68a' }}>
+                  <strong>Approval Required:</strong> New verifier accounts are created in <em>pending approval</em> status and must be approved by an administrator before you can sign in and review evidence.
                 </div>
               )}
             </div>

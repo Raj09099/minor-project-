@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import User, WorkerProfile, Skill, Evidence, Experience, JobOrder
 from ..schemas import WorkerProfileOut, WorkerProfileUpdate, SkillOut, ExperienceOut
-from ..dependencies import get_current_user, require_worker, calculate_skill_status
+from ..dependencies import get_current_user, get_optional_current_user, require_worker, calculate_skill_status
 
 router = APIRouter(prefix="/api/workers", tags=["Workers"])
 
@@ -192,15 +192,32 @@ def update_my_worker_profile(
 @router.get("/{worker_id}", response_model=WorkerProfileOut)
 def get_worker_public_profile(
     worker_id: int,
+    current_user: Optional[User] = Depends(get_optional_current_user),
     db: Session = Depends(get_db)
 ):
     profile = db.query(WorkerProfile).filter(WorkerProfile.id == worker_id).first()
     if not profile:
         raise HTTPException(status_code=404, detail="Worker profile not found.")
 
-    # Mask private contact details if profile_visibility is private
+    is_owner = current_user is not None and current_user.id == profile.user_id
+    is_verifier = (
+        current_user is not None
+        and current_user.role == "verifier"
+        and current_user.account_status != "pending_approval"
+    )
+    is_employer = current_user is not None and current_user.role in ("employer", "customer")
+
+    visibility = profile.profile_visibility or "public"
+    if visibility == "private" and not (is_owner or is_verifier):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This worker profile is private.")
+    if visibility == "employers_only" and not (is_owner or is_verifier or is_employer):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This profile is visible to registered employers only.",
+        )
+
     out = build_worker_profile_out(profile)
-    if profile.profile_visibility == "private":
+    if visibility == "private" and not (is_owner or is_verifier):
         out.contact_email = ""
         out.contact_phone = ""
 

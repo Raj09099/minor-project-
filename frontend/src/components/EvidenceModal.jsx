@@ -12,12 +12,12 @@ export default function EvidenceModal({
   onReviewSubmit = null,
   onResubmitClick = null,
 }) {
-  if (!isOpen || !evidence) return null;
-
   const [decision, setDecision] = useState('verified');
   const [remarks, setRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  if (!isOpen || !evidence) return null;
 
   const handleReview = async (e) => {
     e.preventDefault();

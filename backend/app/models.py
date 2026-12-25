@@ -1,9 +1,14 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import (
     Column, Integer, String, Text, DateTime, ForeignKey, Boolean, UniqueConstraint, Float
 )
 from sqlalchemy.orm import relationship
 from .database import Base
+
+
+def utc_now() -> datetime:
+    """Return current UTC timestamp (naive) for SQLAlchemy DateTime columns."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 class User(Base):
     __tablename__ = "users"
@@ -14,7 +19,7 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     role = Column(String(50), nullable=False)  # "worker", "verifier", "employer"
     account_status = Column(String(50), default="active", nullable=False)  # "active", "pending_approval", "suspended"
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     # Relationships
     worker_profile = relationship("WorkerProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
@@ -40,8 +45,8 @@ class WorkerProfile(Base):
     profile_visibility = Column(String(50), default="public", nullable=False)  # "public", "employers_only", "private"
     profile_photo = Column(String(255), default="")
     verification_status = Column(String(50), default="unsubmitted", nullable=False)  # "unsubmitted", "pending", "verified", "rejected"
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)
 
     # Relationships
     user = relationship("User", back_populates="worker_profile")
@@ -60,7 +65,7 @@ class Skill(Base):
     skill_name = Column(String(100), nullable=False)
     category = Column(String(100), nullable=False)  # e.g., "Electrical Work", "Plumbing", "Welding", etc.
     description = Column(Text, default="")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     # Relationships
     worker = relationship("WorkerProfile", back_populates="skills")
@@ -79,8 +84,8 @@ class Evidence(Base):
     file_size = Column(Integer, default=0)
     description = Column(Text, default="")
     status = Column(String(50), default="pending", nullable=False)  # "pending", "under_review", "verified", "rejected", "info_requested"
-    submitted_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    submitted_at = Column(DateTime, default=utc_now, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)
 
     # Relationships
     worker = relationship("WorkerProfile", back_populates="evidence_submissions")
@@ -96,7 +101,7 @@ class VerificationReview(Base):
     verifier_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     decision = Column(String(50), nullable=False)  # "verified", "rejected", "info_requested"
     remarks = Column(Text, default="")
-    reviewed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    reviewed_at = Column(DateTime, default=utc_now, nullable=False)
 
     # Relationships
     evidence = relationship("Evidence", back_populates="reviews")
@@ -114,7 +119,7 @@ class Experience(Base):
     end_date = Column(String(50), nullable=True)
     is_current = Column(Boolean, default=False)
     description = Column(Text, default="")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     # Relationships
     worker = relationship("WorkerProfile", back_populates="experiences")
@@ -127,7 +132,7 @@ class SavedProfile(Base):
     employer_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     worker_id = Column(Integer, ForeignKey("worker_profiles.id", ondelete="CASCADE"), nullable=False)
     notes = Column(Text, default="")
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     __table_args__ = (
         UniqueConstraint("employer_id", "worker_id", name="uq_employer_worker_save"),
@@ -154,7 +159,7 @@ class JobOrder(Base):
     worker_notes = Column(Text, default="")
     completion_notes = Column(Text, default="")
     completed_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
 
     # Relationships
     customer = relationship("User", foreign_keys=[customer_id])
@@ -169,7 +174,7 @@ class JobPhoto(Base):
     job_id = Column(Integer, ForeignKey("job_orders.id", ondelete="CASCADE"), nullable=False)
     photo_url = Column(String(500), nullable=False)
     caption = Column(String(255), default="")
-    uploaded_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    uploaded_at = Column(DateTime, default=utc_now, nullable=False)
 
     # Relationships
     job = relationship("JobOrder", back_populates="photos")

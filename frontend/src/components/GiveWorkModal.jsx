@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
 
 export default function GiveWorkModal({ worker, isOpen, onClose, onJobCreated }) {
-  const { user, quickDemoLogin } = useAuth();
+  const { user } = useAuth();
   const [formData, setFormData] = useState({
     title: '',
     trade: worker?.headline?.split('|')[0]?.trim() || 'General Trade',
@@ -118,23 +118,11 @@ export default function GiveWorkModal({ worker, isOpen, onClose, onJobCreated })
             <AlertCircle size={36} color="var(--primary)" style={{ margin: '0 auto 0.75rem auto' }} />
             <h4 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.5rem' }}>Customer Account Required</h4>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
-              Please log in as a Customer to assign jobs and review submitted work photos.
+              Please log in with your Customer account to assign jobs and review submitted work photos.
             </p>
             <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await quickDemoLogin('employer');
-                  } catch (err) {
-                    setError(err.message);
-                  }
-                }}
-                className="btn btn-primary btn-sm"
-              >
-                ⚡ 1-Click Demo Customer Login
-              </button>
-              <Link to="/login" className="btn btn-outline btn-sm">Manual Log In</Link>
+              <Link to="/login" className="btn btn-primary btn-sm">Log In as Customer</Link>
+              <Link to="/register?role=customer" className="btn btn-outline btn-sm">Create Customer Account</Link>
             </div>
           </div>
         ) : !isCustomer ? (
@@ -145,20 +133,7 @@ export default function GiveWorkModal({ worker, isOpen, onClose, onJobCreated })
               Only Customer accounts can give work orders. Please sign in with a Customer profile.
             </p>
             <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await quickDemoLogin('employer');
-                  } catch (err) {
-                    setError(err.message);
-                  }
-                }}
-                className="btn btn-primary btn-sm"
-              >
-                ⚡ Switch to Customer Demo
-              </button>
-              <Link to="/login" className="btn btn-outline btn-sm">Switch Account</Link>
+              <Link to="/login" className="btn btn-primary btn-sm">Switch to Customer Account</Link>
             </div>
           </div>
         ) : success ? (
@@ -251,7 +226,7 @@ export default function GiveWorkModal({ worker, isOpen, onClose, onJobCreated })
                   type="tel"
                   name="customer_phone"
                   className="form-control"
-                  placeholder="e.g. +1 (512) 555-0199"
+                  placeholder="e.g. +91 98765 43210"
                   value={formData.customer_phone}
                   onChange={handleChange}
                 />

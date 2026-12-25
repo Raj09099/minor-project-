@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { User, MapPin, Mail, Phone, GraduationCap, Shield, CheckCircle, AlertCircle, Save, Trash2 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, getFileUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function WorkerProfile() {
@@ -112,7 +112,7 @@ export default function WorkerProfile() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', marginBottom: '2rem', paddingBottom: '1.5rem', borderBottom: '1px solid #e2e8f0' }}>
           {formData.profile_photo ? (
             <img
-              src={formData.profile_photo}
+              src={getFileUrl(formData.profile_photo)}
               alt={fullName}
               onError={(e) => { e.target.style.display = 'none'; }}
               style={{ width: '70px', height: '70px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #e2e8f0' }}

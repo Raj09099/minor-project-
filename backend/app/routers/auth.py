@@ -20,8 +20,6 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
         )
     
     role = payload.role.lower()
-    # Security requirement: Verifiers cannot gain instantaneous verifier privileges simply by selecting role
-    # Verifier accounts must be approved/provisioned by authorized administrator
     account_status = "pending_approval" if role == "verifier" else "active"
 
     user = User(
@@ -51,9 +49,10 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
         db.add(profile)
         db.commit()
 
-    message = "Registration successful. You can now log in."
     if role == "verifier":
-        message = "Verifier registration submitted. Your account is pending administrator approval before access is granted."
+        message = "Registration submitted. Your verifier account is awaiting administrator approval before you can log in."
+    else:
+        message = "Registration successful. You can now log in."
 
     return {
         "success": True,
@@ -80,7 +79,7 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
     if user.role == "verifier" and user.account_status == "pending_approval":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your verifier account is awaiting administrator approval. For demonstration, please use the pre-approved verifier account.",
+            detail="Your verifier account is awaiting administrator approval.",
         )
     
     # Create JWT

@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import List, Optional
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 # --- Auth & User Schemas ---
 
@@ -40,8 +40,7 @@ class UserOut(BaseModel):
     account_status: str
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class Token(BaseModel):
@@ -74,8 +73,7 @@ class ExperienceOut(ExperienceBase):
     worker_id: int
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # --- Verification Review Schemas ---
@@ -102,8 +100,7 @@ class VerificationReviewOut(BaseModel):
     reviewed_at: datetime
     verifier_name: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # --- Evidence Schemas ---
@@ -115,6 +112,7 @@ class EvidenceOut(BaseModel):
     skill_name: Optional[str] = None
     skill_category: Optional[str] = None
     file_path: str
+    signed_url: Optional[str] = None
     file_name: str
     file_type: str
     file_size: int
@@ -126,8 +124,7 @@ class EvidenceOut(BaseModel):
     worker_headline: Optional[str] = None
     reviews: List[VerificationReviewOut] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # --- Skill Schemas ---
@@ -154,8 +151,7 @@ class SkillOut(SkillBase):
     verified_evidence_count: int = 0
     total_evidence_count: int = 0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # --- Worker Profile Schemas ---
@@ -166,7 +162,7 @@ class WorkerProfileUpdate(BaseModel):
     location: Optional[str] = ""
     latitude: Optional[float] = None
     longitude: Optional[float] = None
-    hourly_rate: Optional[str] = "$45 - $65 / hr"
+    hourly_rate: Optional[str] = "₹500 - ₹750 / hr"
     availability_status: Optional[str] = "available_now"
     contact_email: Optional[str] = ""
     contact_phone: Optional[str] = ""
@@ -184,7 +180,7 @@ class WorkerProfileOut(BaseModel):
     location: str
     latitude: Optional[float] = None
     longitude: Optional[float] = None
-    hourly_rate: Optional[str] = "$45 - $65 / hr"
+    hourly_rate: Optional[str] = "₹500 - ₹750 / hr"
     availability_status: Optional[str] = "available_now"
     contact_email: Optional[str] = ""
     contact_phone: Optional[str] = ""
@@ -203,8 +199,7 @@ class WorkerProfileOut(BaseModel):
     pending_evidence_count: int = 0
     profile_completion_percentage: int = 0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # --- Employer / Customer Worker Card & Directory Schemas ---
@@ -225,7 +220,7 @@ class EmployerWorkerCard(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     distance_km: Optional[float] = None
-    hourly_rate: Optional[str] = "$45 - $65 / hr"
+    hourly_rate: Optional[str] = "₹500 - ₹750 / hr"
     availability_status: Optional[str] = "available_now"
     verification_status: str = "verified"
     profile_photo: str
@@ -239,8 +234,7 @@ class EmployerWorkerCard(BaseModel):
     contact_email: Optional[str] = ""
     is_saved: bool = False
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SavedProfileCreate(BaseModel):
@@ -256,8 +250,7 @@ class SavedProfileOut(BaseModel):
     created_at: datetime
     worker: Optional[EmployerWorkerCard] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # --- Job / Work Order Schemas ---
@@ -269,8 +262,7 @@ class JobPhotoOut(BaseModel):
     caption: Optional[str] = ""
     uploaded_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class JobOrderCreate(BaseModel):
@@ -317,8 +309,7 @@ class JobOrderOut(BaseModel):
     created_at: datetime
     photos: List[JobPhotoOut] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class WorkerVerificationStatusUpdate(BaseModel):

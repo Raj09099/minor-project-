@@ -1,10 +1,9 @@
 from typing import List, Optional
-from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import User, WorkerProfile, Skill, Evidence, VerificationReview
+from ..models import User, WorkerProfile, Skill, Evidence, VerificationReview, utc_now
 from ..schemas import EvidenceOut, VerificationReviewCreate, VerificationReviewOut, WorkerProfileOut, WorkerVerificationStatusUpdate
 from ..dependencies import require_verifier
 from .evidence import format_evidence_out
@@ -83,7 +82,7 @@ def review_evidence(
 
     # Update evidence status
     evidence.status = decision
-    evidence.updated_at = datetime.utcnow()
+    evidence.updated_at = utc_now()
 
     # Record audit review
     review = VerificationReview(
@@ -91,7 +90,7 @@ def review_evidence(
         verifier_id=current_user.id,
         decision=decision,
         remarks=remarks,
-        reviewed_at=datetime.utcnow(),
+        reviewed_at=utc_now(),
     )
     db.add(review)
     db.commit()

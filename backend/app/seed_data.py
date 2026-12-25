@@ -1,10 +1,11 @@
 import os
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .database import engine, Base, SessionLocal, UPLOADS_DIR
-from .models import User, WorkerProfile, Skill, Evidence, VerificationReview, Experience, SavedProfile, JobOrder, JobPhoto
+from .models import User, WorkerProfile, Skill, Evidence, VerificationReview, Experience, SavedProfile, JobOrder, JobPhoto, utc_now
 from .auth import hash_password
 
 def create_sample_file(filename: str, content: str) -> str:
@@ -15,10 +16,10 @@ def create_sample_file(filename: str, content: str) -> str:
     return f"/uploads/{filename}"
 
 def seed_sample_jobs(db: Session):
-    # Ensure verification_status is verified for existing workers
+    # Ensure verification_status has an explicit non-null default without auto-verifying
     for wp in db.query(WorkerProfile).all():
         if not wp.verification_status:
-            wp.verification_status = "verified"
+            wp.verification_status = "unsubmitted"
     db.commit()
 
     if db.query(JobOrder).first():
@@ -45,8 +46,8 @@ def seed_sample_jobs(db: Session):
             status="completed",
             worker_notes="Installed heavy-duty PVC P-trap, replaced rubber washer, and tested under 45 PSI dynamic water pressure with zero leaks.",
             completion_notes="Superb job! Leak is completely resolved and under-sink cabinet was left clean and dry.",
-            completed_at=datetime.utcnow() - timedelta(hours=4),
-            created_at=datetime.utcnow() - timedelta(days=2),
+            completed_at=utc_now() - timedelta(hours=4),
+            created_at=utc_now() - timedelta(days=2),
         )
         db.add(job1)
         db.commit()
@@ -56,13 +57,13 @@ def seed_sample_jobs(db: Session):
             job_id=job1.id,
             photo_url="https://images.unsplash.com/photo-1585704032915-c3400ca199e7?auto=format&fit=crop&w=600&q=80",
             caption="Completed PVC P-Trap and Drainage Pipe Assembly",
-            uploaded_at=datetime.utcnow() - timedelta(hours=5),
+            uploaded_at=utc_now() - timedelta(hours=5),
         )
         p2 = JobPhoto(
             job_id=job1.id,
             photo_url="https://images.unsplash.com/photo-1542013936693-884638332954?auto=format&fit=crop&w=600&q=80",
             caption="Flow Testing Under Sink With Water Running",
-            uploaded_at=datetime.utcnow() - timedelta(hours=5),
+            uploaded_at=utc_now() - timedelta(hours=5),
         )
         db.add_all([p1, p2])
         db.commit()
@@ -79,7 +80,7 @@ def seed_sample_jobs(db: Session):
             scheduled_date="Today at 9:00 AM",
             status="photos_submitted",
             worker_notes="Ran 6/3 Romex through conduit, installed NEMA 14-50 receptacle, and labeled dedicated 50A breaker on panel. Ready for inspection and sign-off.",
-            created_at=datetime.utcnow() - timedelta(days=1),
+            created_at=utc_now() - timedelta(days=1),
         )
         db.add(job2)
         db.commit()
@@ -89,7 +90,7 @@ def seed_sample_jobs(db: Session):
             job_id=job2.id,
             photo_url="https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=600&q=80",
             caption="Mounted NEMA 14-50 Receptacle and Metal Conduit",
-            uploaded_at=datetime.utcnow() - timedelta(hours=2),
+            uploaded_at=utc_now() - timedelta(hours=2),
         )
         db.add(p3)
         db.commit()
@@ -105,7 +106,7 @@ def seed_sample_jobs(db: Session):
             customer_phone="+1 (512) 555-8821",
             scheduled_date="Tomorrow at 2:00 PM",
             status="assigned",
-            created_at=datetime.utcnow() - timedelta(hours=6),
+            created_at=utc_now() - timedelta(hours=6),
         )
         db.add(job3)
         db.commit()
@@ -116,14 +117,24 @@ def seed_database():
     Base.metadata.create_all(bind=engine)
     db: Session = SessionLocal()
 
-    # Check if already seeded
-    if db.query(User).filter(User.email == "worker@skillproof.demo").first():
-        print("Database already contains seed data. Checking job orders...")
-        seed_sample_jobs(db)
-        db.close()
-        return
+    try:
+        # Check if already seeded
+        if db.query(User).filter(User.email == "worker@skillproof.demo").first():
+            print("Database already contains seed data. Checking job orders...")
+            seed_sample_jobs(db)
+            return
 
-    print("Seeding database with realistic demo accounts and profiles...")
+        print("Seeding database with realistic demo accounts and profiles...")
+        _run_initial_seed(db)
+    except IntegrityError:
+        # Safe on PostgreSQL if another worker process seeded concurrently.
+        db.rollback()
+        print("Database seed skipped due to concurrent initialization.")
+    finally:
+        db.close()
+
+
+def _run_initial_seed(db: Session):
 
     # Sample demo files
     f1 = create_sample_file(
@@ -158,7 +169,7 @@ def seed_database():
         password_hash=hash_password("password123"),
         role="verifier",
         account_status="active",
-        created_at=datetime.utcnow() - timedelta(days=60),
+        created_at=utc_now() - timedelta(days=60),
     )
     db.add(verifier)
     db.commit()
@@ -171,7 +182,7 @@ def seed_database():
         password_hash=hash_password("password123"),
         role="employer",
         account_status="active",
-        created_at=datetime.utcnow() - timedelta(days=45),
+        created_at=utc_now() - timedelta(days=45),
     )
     db.add(employer)
     db.commit()
@@ -184,7 +195,7 @@ def seed_database():
         password_hash=hash_password("password123"),
         role="worker",
         account_status="active",
-        created_at=datetime.utcnow() - timedelta(days=30),
+        created_at=utc_now() - timedelta(days=30),
     )
     db.add(worker1_user)
     db.commit()
@@ -200,7 +211,7 @@ def seed_database():
         education="A.A.S. in Electrical Technology — Austin Community College (2018)",
         profile_visibility="public",
         profile_photo="https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=400&auto=format&fit=crop&q=80",
-        created_at=datetime.utcnow() - timedelta(days=30),
+        created_at=utc_now() - timedelta(days=30),
     )
     db.add(w1_profile)
     db.commit()
@@ -225,7 +236,7 @@ def seed_database():
         file_size=340,
         description="Official State Inspector sign-off and single-line diagram for 800A main service switchboard replacement at Riverfront Tower.",
         status="verified",
-        submitted_at=datetime.utcnow() - timedelta(days=20),
+        submitted_at=utc_now() - timedelta(days=20),
     )
     ev2 = Evidence(
         worker_id=w1_profile.id,
@@ -236,7 +247,7 @@ def seed_database():
         file_size=295,
         description="Diagnostic report resolving intermittent phase-loss fault on 150HP conveyor induction drive.",
         status="verified",
-        submitted_at=datetime.utcnow() - timedelta(days=15),
+        submitted_at=utc_now() - timedelta(days=15),
     )
     ev3 = Evidence(
         worker_id=w1_profile.id,
@@ -247,7 +258,7 @@ def seed_database():
         file_size=280,
         description="Completed 12kW residential solar array installation with rapid shutdown compliance test report.",
         status="pending",
-        submitted_at=datetime.utcnow() - timedelta(days=2),
+        submitted_at=utc_now() - timedelta(days=2),
     )
     db.add_all([ev1, ev2, ev3])
     db.commit()
@@ -259,14 +270,14 @@ def seed_database():
         verifier_id=verifier.id,
         decision="verified",
         remarks="Verified against Texas licensing board registry #ELEC-99201. Inspector sign-off is authentic and work meets all safety requirements.",
-        reviewed_at=datetime.utcnow() - timedelta(days=18),
+        reviewed_at=utc_now() - timedelta(days=18),
     )
     rev2 = VerificationReview(
         evidence_id=ev2.id,
         verifier_id=verifier.id,
         decision="verified",
         remarks="Excellent documentation of megger testing and oscilloscope waveforms. Diagnostic approach is verified accurate.",
-        reviewed_at=datetime.utcnow() - timedelta(days=13),
+        reviewed_at=utc_now() - timedelta(days=13),
     )
     db.add_all([rev1, rev2])
 
@@ -299,7 +310,7 @@ def seed_database():
         password_hash=hash_password("password123"),
         role="worker",
         account_status="active",
-        created_at=datetime.utcnow() - timedelta(days=25),
+        created_at=utc_now() - timedelta(days=25),
     )
     db.add(w2_user)
     db.commit()
@@ -315,7 +326,7 @@ def seed_database():
         education="Diploma in Precision Metal Fabrication — Texas Institute of Welding (2019)",
         profile_visibility="public",
         profile_photo="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&auto=format&fit=crop&q=80",
-        created_at=datetime.utcnow() - timedelta(days=25),
+        created_at=utc_now() - timedelta(days=25),
     )
     db.add(w2_profile)
     db.commit()
@@ -337,7 +348,7 @@ def seed_database():
         file_size=310,
         description="AWS accredited laboratory bend test certificate showing zero surface cracks on 3/8 inch plate.",
         status="verified",
-        submitted_at=datetime.utcnow() - timedelta(days=12),
+        submitted_at=utc_now() - timedelta(days=12),
     )
     ev_w2_2 = Evidence(
         worker_id=w2_profile.id,
@@ -348,7 +359,7 @@ def seed_database():
         file_size=290,
         description="Ultrasonic non-destructive testing (NDT) sign-off on 40 beam moment connections.",
         status="verified",
-        submitted_at=datetime.utcnow() - timedelta(days=10),
+        submitted_at=utc_now() - timedelta(days=10),
     )
     ev_w2_3 = Evidence(
         worker_id=w2_profile.id,
@@ -359,7 +370,7 @@ def seed_database():
         file_size=250,
         description="Radiographic X-ray inspection of 6G carbon steel butt weld.",
         status="pending",
-        submitted_at=datetime.utcnow() - timedelta(days=1),
+        submitted_at=utc_now() - timedelta(days=1),
     )
     db.add_all([ev_w2_1, ev_w2_2, ev_w2_3])
     db.commit()
@@ -370,7 +381,7 @@ def seed_database():
         verifier_id=verifier.id,
         decision="verified",
         remarks="Test lab certification verified against accredited AWS testing facility. Bend test results exceed standard thresholds.",
-        reviewed_at=datetime.utcnow() - timedelta(days=11),
+        reviewed_at=utc_now() - timedelta(days=11),
     )
     db.add(rev_w2_1)
 
@@ -393,7 +404,7 @@ def seed_database():
         password_hash=hash_password("password123"),
         role="worker",
         account_status="active",
-        created_at=datetime.utcnow() - timedelta(days=20),
+        created_at=utc_now() - timedelta(days=20),
     )
     db.add(w3_user)
     db.commit()
@@ -408,7 +419,7 @@ def seed_database():
         education="B.S. in Computer Science — Colorado State University (2020)",
         profile_visibility="public",
         profile_photo="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
-        created_at=datetime.utcnow() - timedelta(days=20),
+        created_at=utc_now() - timedelta(days=20),
     )
     db.add(w3_profile)
     db.commit()
@@ -429,7 +440,7 @@ def seed_database():
         file_size=420,
         description="Production component library deployed to npm with 98% unit test coverage and automated Storybook documentation.",
         status="verified",
-        submitted_at=datetime.utcnow() - timedelta(days=7),
+        submitted_at=utc_now() - timedelta(days=7),
     )
     db.add(ev_w3_1)
     db.commit()
@@ -440,7 +451,7 @@ def seed_database():
         verifier_id=verifier.id,
         decision="verified",
         remarks="Code review performed. Clean state segregation, verified test suite, and compliant accessibility patterns.",
-        reviewed_at=datetime.utcnow() - timedelta(days=6),
+        reviewed_at=utc_now() - timedelta(days=6),
     )
     db.add(rev_w3_1)
 
@@ -463,7 +474,7 @@ def seed_database():
         password_hash=hash_password("password123"),
         role="worker",
         account_status="active",
-        created_at=datetime.utcnow() - timedelta(days=15),
+        created_at=utc_now() - timedelta(days=15),
     )
     db.add(w4_user)
     db.commit()
@@ -478,7 +489,7 @@ def seed_database():
         education="ASE Master Automobile Technician (A1-A8) Certified",
         profile_visibility="public",
         profile_photo="https://images.unsplash.com/photo-1580489944761-15a19d654956?w=400&auto=format&fit=crop&q=80",
-        created_at=datetime.utcnow() - timedelta(days=15),
+        created_at=utc_now() - timedelta(days=15),
     )
     db.add(w4_profile)
     db.commit()
@@ -499,7 +510,7 @@ def seed_database():
         file_size=290,
         description="Certified credential verification ID #ASE-88192-IL for advanced engine diagnostics.",
         status="verified",
-        submitted_at=datetime.utcnow() - timedelta(days=5),
+        submitted_at=utc_now() - timedelta(days=5),
     )
     db.add(ev_w4_1)
     db.commit()
@@ -510,7 +521,7 @@ def seed_database():
         verifier_id=verifier.id,
         decision="verified",
         remarks="Credential verified via National Institute for Automotive Service Excellence registry.",
-        reviewed_at=datetime.utcnow() - timedelta(days=4),
+        reviewed_at=utc_now() - timedelta(days=4),
     )
     db.add(rev_w4_1)
 
@@ -531,7 +542,7 @@ def seed_database():
         employer_id=employer.id,
         worker_id=w1_profile.id,
         notes="Strong candidate for our upcoming downtown substation project. Verified commercial wiring license on file.",
-        created_at=datetime.utcnow() - timedelta(days=5),
+        created_at=utc_now() - timedelta(days=5),
     )
     db.add(saved)
     db.commit()
@@ -604,7 +615,7 @@ def seed_trade_workers(db: Session = None):
             password_hash=hash_password("password123"),
             role="worker",
             account_status="active",
-            created_at=datetime.utcnow() - timedelta(days=28),
+            created_at=utc_now() - timedelta(days=28),
         )
         db.add(u_david)
         db.commit()
@@ -624,7 +635,7 @@ def seed_trade_workers(db: Session = None):
             education="Master Plumber License #MP-44821 — Texas State Board of Plumbing Examiners",
             profile_visibility="public",
             profile_photo="https://images.unsplash.com/photo-1560250097-0b93528c311a?w=400&auto=format&fit=crop&q=80",
-            created_at=datetime.utcnow() - timedelta(days=28),
+            created_at=utc_now() - timedelta(days=28),
         )
         db.add(p_david)
         db.commit()
@@ -646,7 +657,7 @@ def seed_trade_workers(db: Session = None):
             file_size=320,
             description="Verified Texas State Master Plumber license documentation with municipal code compliance sign-off.",
             status="verified",
-            submitted_at=datetime.utcnow() - timedelta(days=25),
+            submitted_at=utc_now() - timedelta(days=25),
         )
         ev_d2 = Evidence(
             worker_id=p_david.id,
@@ -657,7 +668,7 @@ def seed_trade_workers(db: Session = None):
             file_size=305,
             description="Hydrostatic pressure test results and backflow preventer inspection certification.",
             status="verified",
-            submitted_at=datetime.utcnow() - timedelta(days=20),
+            submitted_at=utc_now() - timedelta(days=20),
         )
         db.add_all([ev_d1, ev_d2])
         db.commit()
@@ -667,14 +678,14 @@ def seed_trade_workers(db: Session = None):
             verifier_id=verifier.id,
             decision="verified",
             remarks="Master plumber license verified active with State Board registry. Clear safety record.",
-            reviewed_at=datetime.utcnow() - timedelta(days=23),
+            reviewed_at=utc_now() - timedelta(days=23),
         )
         r_d2 = VerificationReview(
             evidence_id=ev_d2.id,
             verifier_id=verifier.id,
             decision="verified",
             remarks="Hydrostatic pressure test sign-off authentic and compliant with ASME standards.",
-            reviewed_at=datetime.utcnow() - timedelta(days=19),
+            reviewed_at=utc_now() - timedelta(days=19),
         )
         db.add_all([r_d1, r_d2])
 
@@ -704,7 +715,7 @@ def seed_trade_workers(db: Session = None):
             password_hash=hash_password("password123"),
             role="worker",
             account_status="active",
-            created_at=datetime.utcnow() - timedelta(days=22),
+            created_at=utc_now() - timedelta(days=22),
         )
         db.add(u_robert)
         db.commit()
@@ -724,7 +735,7 @@ def seed_trade_workers(db: Session = None):
             education="Journeyman Plumbing Certificate — Capital Area Apprenticeship Program",
             profile_visibility="public",
             profile_photo="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
-            created_at=datetime.utcnow() - timedelta(days=22),
+            created_at=utc_now() - timedelta(days=22),
         )
         db.add(p_robert)
         db.commit()
@@ -745,7 +756,7 @@ def seed_trade_workers(db: Session = None):
             file_size=280,
             description="Journeyman certification with documentation of 8,000 verified on-the-job training hours.",
             status="verified",
-            submitted_at=datetime.utcnow() - timedelta(days=18),
+            submitted_at=utc_now() - timedelta(days=18),
         )
         db.add(ev_r1)
         db.commit()
@@ -755,7 +766,7 @@ def seed_trade_workers(db: Session = None):
             verifier_id=verifier.id,
             decision="verified",
             remarks="Journeyman credentials verified with Texas State Board.",
-            reviewed_at=datetime.utcnow() - timedelta(days=16),
+            reviewed_at=utc_now() - timedelta(days=16),
         )
         db.add(r_r1)
 
@@ -785,7 +796,7 @@ def seed_trade_workers(db: Session = None):
             password_hash=hash_password("password123"),
             role="worker",
             account_status="active",
-            created_at=datetime.utcnow() - timedelta(days=24),
+            created_at=utc_now() - timedelta(days=24),
         )
         db.add(u_rajesh)
         db.commit()
@@ -805,7 +816,7 @@ def seed_trade_workers(db: Session = None):
             education="Journeyman Electrician License #JE-77192 — Texas Dept of Licensing",
             profile_visibility="public",
             profile_photo="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=400&auto=format&fit=crop&q=80",
-            created_at=datetime.utcnow() - timedelta(days=24),
+            created_at=utc_now() - timedelta(days=24),
         )
         db.add(p_rajesh)
         db.commit()
@@ -826,7 +837,7 @@ def seed_trade_workers(db: Session = None):
             file_size=295,
             description="Certified Electric Vehicle Supply Equipment (EVSE) installation permit and safety inspection sign-off.",
             status="verified",
-            submitted_at=datetime.utcnow() - timedelta(days=19),
+            submitted_at=utc_now() - timedelta(days=19),
         )
         db.add(ev_raj1)
         db.commit()
@@ -836,7 +847,7 @@ def seed_trade_workers(db: Session = None):
             verifier_id=verifier.id,
             decision="verified",
             remarks="EVSE installation certification verified with manufacturer registry and NEC compliance verified.",
-            reviewed_at=datetime.utcnow() - timedelta(days=17),
+            reviewed_at=utc_now() - timedelta(days=17),
         )
         db.add(r_raj1)
 
@@ -866,7 +877,7 @@ def seed_trade_workers(db: Session = None):
             password_hash=hash_password("password123"),
             role="worker",
             account_status="active",
-            created_at=datetime.utcnow() - timedelta(days=26),
+            created_at=utc_now() - timedelta(days=26),
         )
         db.add(u_thomas)
         db.commit()
@@ -886,7 +897,7 @@ def seed_trade_workers(db: Session = None):
             education="Guild Certificate in Fine Woodworking & Architectural Joinery",
             profile_visibility="public",
             profile_photo="https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=400&auto=format&fit=crop&q=80",
-            created_at=datetime.utcnow() - timedelta(days=26),
+            created_at=utc_now() - timedelta(days=26),
         )
         db.add(p_thomas)
         db.commit()
@@ -907,7 +918,7 @@ def seed_trade_workers(db: Session = None):
             file_size=315,
             description="Verified master woodworking portfolio and customer architectural inspection sign-offs.",
             status="verified",
-            submitted_at=datetime.utcnow() - timedelta(days=21),
+            submitted_at=utc_now() - timedelta(days=21),
         )
         db.add(ev_tc1)
         db.commit()
@@ -917,7 +928,7 @@ def seed_trade_workers(db: Session = None):
             verifier_id=verifier.id,
             decision="verified",
             remarks="Craftsmanship documentation verified. Precision tolerance within 1/32 inch architectural standards.",
-            reviewed_at=datetime.utcnow() - timedelta(days=19),
+            reviewed_at=utc_now() - timedelta(days=19),
         )
         db.add(r_tc1)
 
@@ -947,7 +958,7 @@ def seed_trade_workers(db: Session = None):
             password_hash=hash_password("password123"),
             role="worker",
             account_status="active",
-            created_at=datetime.utcnow() - timedelta(days=25),
+            created_at=utc_now() - timedelta(days=25),
         )
         db.add(u_carlos)
         db.commit()
@@ -967,7 +978,7 @@ def seed_trade_workers(db: Session = None):
             education="A.A.S. in Heating & Air Conditioning Technology — Texas Technical Institute",
             profile_visibility="public",
             profile_photo="https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=400&auto=format&fit=crop&q=80",
-            created_at=datetime.utcnow() - timedelta(days=25),
+            created_at=utc_now() - timedelta(days=25),
         )
         db.add(p_carlos)
         db.commit()
@@ -988,7 +999,7 @@ def seed_trade_workers(db: Session = None):
             file_size=330,
             description="Official EPA Section 608 Universal HVAC certification for Type I, II, and III equipment.",
             status="verified",
-            submitted_at=datetime.utcnow() - timedelta(days=20),
+            submitted_at=utc_now() - timedelta(days=20),
         )
         db.add(ev_cm1)
         db.commit()
@@ -998,7 +1009,7 @@ def seed_trade_workers(db: Session = None):
             verifier_id=verifier.id,
             decision="verified",
             remarks="EPA Section 608 Universal certification verified active with federal registry.",
-            reviewed_at=datetime.utcnow() - timedelta(days=18),
+            reviewed_at=utc_now() - timedelta(days=18),
         )
         db.add(r_cm1)
 

@@ -206,22 +206,11 @@ export default function WorkerEvidence() {
                 const latestReview = ev.reviews && ev.reviews.length > 0 ? ev.reviews[0] : null;
                 const canResubmit = ev.status === 'rejected' || ev.status === 'info_requested';
 
-                const handleDeleteEvidence = async (ev) => {
-    if (!window.confirm(`Are you sure you want to delete this evidence submission for "${ev.skill_name || ev.file_name}"?`)) return;
-    try {
-      await api.deleteEvidence(ev.id);
-      setSuccess('Evidence record deleted successfully.');
-      loadData();
-    } catch (err) {
-      setError(err.message || 'Failed to delete evidence.');
-    }
-  };
-
-  return (
+                return (
                   <tr key={ev.id}>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                        <FileText size={18} color="var(--primary)" flexShrink={0} />
+                        <FileText size={18} color="var(--primary)" style={{ flexShrink: 0 }} />
                         <div>
                           <div style={{ fontWeight: 600, color: '#0f172a' }}>{ev.file_name}</div>
                           <div style={{ fontSize: '0.72rem', color: '#64748b' }}>

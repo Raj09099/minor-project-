@@ -7,8 +7,15 @@ import { useAuth } from '../context/AuthContext';
 export default function DashboardLayout({ allowedRole }) {
   const { user, loading } = useAuth();
 
-  const savedUserJson = localStorage.getItem('skillledger_user') || localStorage.getItem('skillproof_user');
-  const storedUser = savedUserJson ? JSON.parse(savedUserJson) : user;
+  let storedUser = user;
+  if (!storedUser) {
+    try {
+      const savedUserJson = localStorage.getItem('skillledger_user') || localStorage.getItem('skillproof_user');
+      storedUser = savedUserJson ? JSON.parse(savedUserJson) : null;
+    } catch {
+      storedUser = null;
+    }
+  }
   const currentUser = user || storedUser;
 
   if (loading) {

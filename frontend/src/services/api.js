@@ -1,9 +1,17 @@
 export function getApiBaseUrl() {
-  let url = import.meta.env.VITE_API_URL || '';
-  if (!url && typeof window !== 'undefined') {
-    url = localStorage.getItem('skillledger_api_url') || localStorage.getItem('VITE_API_URL') || '';
+  const envUrl = (import.meta.env.VITE_API_URL || '').trim();
+  if (envUrl) {
+    return envUrl.replace(/\/+$/, '');
   }
-  return (url || '').trim().replace(/\/+$/, '');
+  // When served directly by FastAPI or on a standard HTTP/HTTPS port, use same-origin relative URLs
+  if (typeof window !== 'undefined' && (window.location.port === '8000' || !window.location.port)) {
+    return '';
+  }
+  if (typeof window !== 'undefined') {
+    const stored = localStorage.getItem('skillledger_api_url') || localStorage.getItem('VITE_API_URL') || '';
+    return stored.trim().replace(/\/+$/, '');
+  }
+  return '';
 }
 
 export function setApiBaseUrl(url) {
